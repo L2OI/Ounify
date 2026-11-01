@@ -10,5 +10,4 @@ A simple Chromium browser extension that helps browser fingerprint checkers pass
 
 如有浏览器CDP弹窗请用tools内的关闭CDP提示工具，或者手动添加--silent-debugger-extension-api浏览器启动参数
 
-
 LINUXDO

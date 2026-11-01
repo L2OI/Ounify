@@ -864,6 +864,27 @@ async function applyLanguageHeaderRules(config, extensionEnabled = true, siteSco
   return normalized;
 }
 
+function isEquivalentLocation(current, next) {
+  if (!current || !next) return false;
+
+  const latitude = Number(current.latitude);
+  const longitude = Number(current.longitude);
+  const nextLatitude = Number(next.latitude);
+  const nextLongitude = Number(next.longitude);
+  if (![latitude, longitude, nextLatitude, nextLongitude].every(Number.isFinite)) {
+    return false;
+  }
+
+  // GeoIP providers can move the city-center coordinate by a few hundred
+  // metres between requests. Treat that jitter as the same environment so a
+  // periodic refresh does not interrupt pages that are actively playing media.
+  const coordinateJitter = 0.01;
+  return Math.abs(latitude - nextLatitude) <= coordinateJitter
+    && Math.abs(longitude - nextLongitude) <= coordinateJitter
+    && String(current.country || '') === String(next.country || '')
+    && String(current.timezone || '') === String(next.timezone || '');
+}
+
 function parseGeoApiResponse(data) {
   if (!data || typeof data !== 'object') return null;
 
@@ -1247,7 +1268,7 @@ async function updateGeolocation(forceUpdate = false) {
       return { ok: false, error: message };
     }
     
-    if (!forceUpdate && oldLocation && locationToSet.latitude === oldLocation.latitude && locationToSet.longitude === oldLocation.longitude) {
+    if (!forceUpdate && isEquivalentLocation(oldLocation, locationToSet)) {
       return { ok: true, location: oldLocation, unchanged: true };
     }
 
@@ -1257,7 +1278,10 @@ async function updateGeolocation(forceUpdate = false) {
     });
     
     console.log(`位置已更新为: ${locationToSet.country} (${locationToSet.latitude}, ${locationToSet.longitude})`);
-    await refreshDebuggerEnvironment({ reload: true });
+    // A scheduled GeoIP refresh must not hard-reload active pages. Applying
+    // the new CDP profile is enough for future APIs; explicit user actions
+    // (manual refresh, proxy changes, startup activation) retain reload=true.
+    await refreshDebuggerEnvironment({ reload: forceUpdate });
     return { ok: true, location: locationToSet };
 
   } catch (error) {
