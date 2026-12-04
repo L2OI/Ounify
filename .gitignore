@@ -14,3 +14,4 @@ temp/
 chrome-test-profile/
 *.png
 !icon.png
+!banner.png

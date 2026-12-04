@@ -1,7 +1,7 @@
 # Ounify
 
 <p align="center">
-  <img src="./icon.png" width="96" height="96" alt="IP Geolocation icon">
+  <img src="./banner.png" alt="Ounify">
 </p>
 
 一个简单的浏览器插件 可以通过指纹浏览器在线检测，避免语言，ip地址和代理地址不一致的情况，减少风控，会对你的Chatgpt，Claude，Gemini生效
