@@ -1,10 +1,10 @@
 # Ounify 更新与配置迁移
 
-正式版本：1.10.2。固定扩展 ID：`debeocenbgffdhpjloaafebmbmgafcji`。
+正式版本：2.0.0（发布标签 `v2.0`）。固定扩展 ID：`debeocenbgffdhpjloaafebmbmgafcji`。
 
 ## 更名说明
 
-项目原名 `IP Geolocation`。从 1.10.2 起，扩展显示名称、弹窗标题和发布包统一使用 `Ounify`。
+项目原名 `IP Geolocation`。从 2.0.0 起，扩展显示名称、弹窗标题和发布包统一使用 `Ounify`。
 固定公钥、扩展 ID 和设置存储键沿用原值，正常更新继续保留配置。
 配置文件仍使用 `ip-geolocation-settings` 格式标识，旧备份可直接导入；新导出的文件名为 `Ounify-settings-YYYY-MM-DD.json`。
 以解压目录加载扩展时，使用当前的 `Ounify/` 或 `Ounify/github/` 作为加载目录。
