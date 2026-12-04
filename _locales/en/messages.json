@@ -1,12 +1,12 @@
 {
   "extName": {
-    "message": "IP Location and Local Proxy"
+    "message": "Ounify"
   },
   "extDescription": {
     "message": "Update browser GPS location from IP geolocation and configure a local browser proxy."
   },
   "brandTitle": {
-    "message": "IP Location"
+    "message": "Ounify"
   },
   "brandNote": {
     "message": "Local Proxy"
@@ -355,5 +355,38 @@
   },
   "siteRulesImportHint": {
     "message": "Supports GeoSite, GeoIP .dat, and domain text files."
+  },
+  "settingsBackupTitle": {
+    "message": "Settings backup"
+  },
+  "settingsBackupHint": {
+    "message": "Export settings to migrate to a new version. Import replaces your current settings."
+  },
+  "settingsBackupExportButton": {
+    "message": "Export settings"
+  },
+  "settingsBackupImportButton": {
+    "message": "Import settings"
+  },
+  "settingsBackupExporting": {
+    "message": "Exporting settings..."
+  },
+  "settingsBackupExported": {
+    "message": "Settings file exported."
+  },
+  "settingsBackupExportFailed": {
+    "message": "Export failed"
+  },
+  "settingsBackupImporting": {
+    "message": "Importing settings..."
+  },
+  "settingsBackupImported": {
+    "message": "Settings imported and applied."
+  },
+  "settingsBackupImportFailed": {
+    "message": "Import failed"
+  },
+  "settingsBackupInvalid": {
+    "message": "Choose a valid settings file exported by Ounify."
   }
 }

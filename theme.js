@@ -27,6 +27,18 @@
       : message('switchToDarkMode', '切换至暗色模式');
   }
 
+  globalThis.PopupTheme = {
+    get: () => preference,
+    set(value) {
+      preference = value;
+      applyTheme();
+      try {
+        if (value) localStorage.setItem(storageKey, value);
+        else localStorage.removeItem(storageKey);
+      } catch {}
+    }
+  };
+
   applyTheme();
   systemTheme.addEventListener('change', () => {
     if (!preference) applyTheme();
@@ -35,11 +47,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
     document.getElementById('theme-toggle').addEventListener('click', () => {
-      preference = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-      applyTheme();
-      try {
-        localStorage.setItem(storageKey, preference);
-      } catch {}
+      PopupTheme.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
     });
   });
 })();

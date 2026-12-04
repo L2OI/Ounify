@@ -1,12 +1,12 @@
 {
   "extName": {
-    "message": "IP定位与本地代理"
+    "message": "Ounify"
   },
   "extDescription": {
     "message": "基于IP位置自动更新浏览器的GPS位置，并支持手动配置本地浏览器代理。"
   },
   "brandTitle": {
-    "message": "IP定位"
+    "message": "Ounify"
   },
   "brandNote": {
     "message": "本地代理"
@@ -355,5 +355,38 @@
   },
   "siteRulesImportHint": {
     "message": "支持 GeoSite、GeoIP .dat 和域名文本。"
+  },
+  "settingsBackupTitle": {
+    "message": "配置备份"
+  },
+  "settingsBackupHint": {
+    "message": "导出配置可迁移到新版；导入会替换当前设置。"
+  },
+  "settingsBackupExportButton": {
+    "message": "导出配置"
+  },
+  "settingsBackupImportButton": {
+    "message": "导入配置"
+  },
+  "settingsBackupExporting": {
+    "message": "正在导出配置..."
+  },
+  "settingsBackupExported": {
+    "message": "配置文件已导出。"
+  },
+  "settingsBackupExportFailed": {
+    "message": "导出失败"
+  },
+  "settingsBackupImporting": {
+    "message": "正在导入配置..."
+  },
+  "settingsBackupImported": {
+    "message": "配置已导入并生效。"
+  },
+  "settingsBackupImportFailed": {
+    "message": "导入失败"
+  },
+  "settingsBackupInvalid": {
+    "message": "请选择 Ounify 导出的有效配置文件。"
   }
 }

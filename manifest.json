@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "1.9",
+  "version": "1.10.2",
   "default_locale": "zh_CN",
   "description": "__MSG_extDescription__",
   "permissions": [
@@ -27,5 +27,6 @@
   "icons": {
     "128": "icon.png"
   },
-  "web_accessible_resources": []
+  "web_accessible_resources": [],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxIuBT7u1VDDQmiAELfIHHa/6qArNBkCx6rMWhoBS14N+PXhW4tz5q9DhnK9s0JNnw96MeGJRj3oG0zHPz7nIUubXPqUZV6+VxT+VHUJNSV0nfArwOnMJ3B9+u2D/1uY8KmNWTZ97tGbAKZjeXVhcUOjbfZhhqK3Wc7z9eTd4X3Xt/VXQwKIY7+ExaIUnNY5nqHJYhsZTnZ8xAp2IhSUK7o7t+nnK13QkI6M8o9W9qMNLn7L8pHe/kr8etqf0cX2Mj67glwIpcnGfjS4SqazxpuiEaodCpXCSCDv/jlfofgxJt9KbhD6GFUQZM96RX7L08dMRSmVpmFdKit6KI9pTeQIDAQAB"
 }

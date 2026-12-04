@@ -1,0 +1,16 @@
+temp/
+*.crx
+*.pem
+*.zip
+*.log
+*.tmp
+*.bak
+*.map
+*.har
+*.pcap
+*.pcapng
+*.network-request
+*.network-response
+chrome-test-profile/
+*.png
+!icon.png

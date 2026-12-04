@@ -19,6 +19,11 @@ const SITE_SCOPE_STORAGE_KEY = 'siteScopeConfig';
 const RULE_SUBSCRIPTION_ALARM = 'updateSiteRulesAlarm';
 let siteScopeConfigCache = null;
 const EXTENSION_ENABLED_KEY = 'extensionEnabled';
+const SETTINGS_BACKUP_FORMAT = 'ip-geolocation-settings';
+const SETTINGS_BACKUP_KEYS = [
+  EXTENSION_ENABLED_KEY, PROXY_STORAGE_KEY, LANGUAGE_STORAGE_KEY,
+  WEBRTC_STORAGE_KEY, TIMEZONE_STORAGE_KEY, SITE_SCOPE_STORAGE_KEY, 'lastLocation'
+];
 const LANGUAGE_RULE_ID = 1001;
 const LANGUAGE_SESSION_RULE_ID = 1002;
 const LEGACY_CONTENT_SCRIPT_IDS = ['ipgeo-main-spoof', 'ipgeo-bridge'];
@@ -329,68 +334,44 @@ async function getEnvironmentProfile() {
   };
 }
 
-async function readNativeIdentity(tabId, session) {
+async function readNativeIdentity(tabId) {
   if (nativeIdentityByTab.has(tabId)) {
     return nativeIdentityByTab.get(tabId);
   }
 
-  const fallback = {
+  // Read the secure extension context, not a tab that may still be about:blank.
+  // An early tab read can cache null UA metadata and strip native Client Hints
+  // from every later navigation in that tab.
+  const uaData = navigator.userAgentData;
+  const high = uaData ? await uaData.getHighEntropyValues([
+    'architecture',
+    'bitness',
+    'formFactors',
+    'fullVersionList',
+    'model',
+    'platformVersion',
+    'uaFullVersion',
+    'wow64'
+  ]) : {};
+  const identity = {
     userAgent: navigator.userAgent,
     platform: navigator.platform || '',
-    userAgentMetadata: null
+    userAgentMetadata: uaData ? {
+      brands: uaData.brands,
+      fullVersionList: high.fullVersionList || [],
+      fullVersion: high.uaFullVersion || '',
+      platform: uaData.platform,
+      platformVersion: high.platformVersion || '',
+      architecture: high.architecture || '',
+      model: high.model || '',
+      mobile: uaData.mobile,
+      bitness: high.bitness || '',
+      wow64: Boolean(high.wow64),
+      formFactors: high.formFactors || []
+    } : null
   };
-
-  try {
-    const response = await debuggerSendCommand(session, 'Runtime.evaluate', {
-      expression: `(async () => {
-        const uaData = navigator.userAgentData;
-        let high = {};
-        if (uaData && typeof uaData.getHighEntropyValues === 'function') {
-          try {
-            high = await uaData.getHighEntropyValues([
-              'architecture',
-              'bitness',
-              'formFactors',
-              'fullVersionList',
-              'model',
-              'platformVersion',
-              'uaFullVersion',
-              'wow64'
-            ]);
-          } catch (error) {}
-        }
-        return {
-          userAgent: navigator.userAgent,
-          platform: navigator.platform || '',
-          userAgentMetadata: uaData ? {
-            brands: Array.isArray(uaData.brands) ? uaData.brands : [],
-            fullVersionList: Array.isArray(high.fullVersionList) ? high.fullVersionList : [],
-            fullVersion: high.uaFullVersion || '',
-            platform: uaData.platform || '',
-            platformVersion: high.platformVersion || '',
-            architecture: high.architecture || '',
-            model: high.model || '',
-            mobile: Boolean(uaData.mobile),
-            bitness: high.bitness || '',
-            wow64: Boolean(high.wow64),
-            formFactors: Array.isArray(high.formFactors) ? high.formFactors : []
-          } : null
-        };
-      })()`,
-      awaitPromise: true,
-      returnByValue: true
-    });
-    const value = response && response.result ? response.result.value : null;
-    if (value && value.userAgent) {
-      nativeIdentityByTab.set(tabId, value);
-      return value;
-    }
-  } catch (error) {
-    console.warn(`Native identity read failed for tab ${tabId}:`, error.message);
-  }
-
-  nativeIdentityByTab.set(tabId, fallback);
-  return fallback;
+  nativeIdentityByTab.set(tabId, identity);
+  return identity;
 }
 
 async function sendEnvironmentCommand(session, method, params, failures) {
@@ -516,11 +497,15 @@ async function ensureDebuggerAttached(tabId, options = {}) {
       return setDebuggerState(tabId, 'excluded', '当前域名未启用隐藏');
     }
 
+    const alreadyAttached = attachedTabIds.has(tabId) || await hasOwnDebuggerSession(tabId);
+    const currentState = debuggerStateByTab.get(tabId);
+    if (alreadyAttached && currentState && currentState.status === 'attached') {
+      return currentState;
+    }
+
     setDebuggerState(tabId, 'attaching', '正在附加统一环境');
-    let alreadyAttached = attachedTabIds.has(tabId) || await hasOwnDebuggerSession(tabId);
     if (!alreadyAttached) {
       await chromeCall(chrome.debugger.attach.bind(chrome.debugger), { tabId }, DEBUGGER_PROTOCOL_VERSION);
-      alreadyAttached = false;
     }
 
     attachedTabIds.add(tabId);
@@ -530,7 +515,7 @@ async function ensureDebuggerAttached(tabId, options = {}) {
     }
 
     const session = { tabId };
-    const identity = await readNativeIdentity(tabId, session);
+    const identity = await readNativeIdentity(tabId);
     const profile = await getEnvironmentProfile();
     const failures = await configureDebuggerSession(session, profile, identity);
     if (failures.length) {
@@ -545,7 +530,16 @@ async function ensureDebuggerAttached(tabId, options = {}) {
     ensureWorkerTargetScanner();
 
     if (!alreadyAttached && options.reloadOnAttach) {
-      await reloadTabIfCommitted(tabId, targetUrl);
+      // Restart the original document, not a URL changed by page scripts.
+      // Explicit navigation also replaces an uncommitted about:blank load.
+      const navigation = await debuggerSendCommand(session, 'Runtime.evaluate', {
+        expression: 'performance.getEntriesByType("navigation")[0]?.name || location.href',
+        returnByValue: true
+      });
+      const documentUrl = navigation.result && navigation.result.value;
+      await chrome.tabs.update(tabId, {
+        url: isAttachableUrl(documentUrl) ? documentUrl : targetUrl
+      });
     }
 
     return state;
@@ -607,7 +601,7 @@ async function scanUnattachedWorkerTargets() {
       const targetSession = { targetId: target.id };
       await chromeCall(chrome.debugger.attach.bind(chrome.debugger), targetSession, DEBUGGER_PROTOCOL_VERSION);
       directlyAttachedWorkerTargets.set(target.id, tabId);
-      const identity = await readNativeIdentity(tabId, { tabId });
+      const identity = await readNativeIdentity(tabId);
       const profile = await getEnvironmentProfile();
       const failures = await configureDebuggerSession(targetSession, profile, identity, { autoAttach: false });
       if (failures.length) {
@@ -686,7 +680,7 @@ async function reconcileTabEnvironment(tabId, targetUrl, options = {}) {
       return ensureDebuggerAttached(tabId, {
         url: targetUrl,
         siteScope,
-        reloadOnAttach: options.reloadOnAttach !== false
+        reloadOnAttach: options.reloadOnAttach === true
       });
     }
 
@@ -749,7 +743,7 @@ async function refreshDebuggerEnvironment(options = {}) {
   for (const tabId of [...attachedTabIds]) {
     try {
       const session = { tabId };
-      const identity = await readNativeIdentity(tabId, session);
+      const identity = await readNativeIdentity(tabId);
       await configureDebuggerSession(session, profile, identity);
 
       if (options.reload) {
@@ -1280,7 +1274,7 @@ async function updateGeolocation(forceUpdate = false) {
     console.log(`位置已更新为: ${locationToSet.country} (${locationToSet.latitude}, ${locationToSet.longitude})`);
     // A scheduled GeoIP refresh must not hard-reload active pages. Applying
     // the new CDP profile is enough for future APIs; explicit user actions
-    // (manual refresh, proxy changes, startup activation) retain reload=true.
+    // (manual refresh, proxy changes, explicit extension activation) retain reload=true.
     await refreshDebuggerEnvironment({ reload: forceUpdate });
     return { ok: true, location: locationToSet };
 
@@ -1301,14 +1295,15 @@ async function clearRuntimeSideEffects() {
   await setWebRtcPolicyValue(null);
 }
 
-async function activateRuntimeSideEffects() {
+async function activateRuntimeSideEffects(reloadTabs = false) {
   await unregisterSpoofContentScripts();
   await syncProxySettingsFromStorage();
   await syncLanguageSettingsFromStorage();
   await syncTimezoneSettingsFromStorage();
   await applyWebRtcSettings();
-  await updateGeolocation(true);
-  await attachEligibleTabs(false);
+  // Automatic initialization must not restart pages that are already loading.
+  await updateGeolocation(reloadTabs);
+  await attachEligibleTabs(reloadTabs);
 }
 
 async function getExtensionState() {
@@ -1323,12 +1318,54 @@ async function setExtensionEnabled(enabled) {
     await chrome.storage.local.set({ [EXTENSION_ENABLED_KEY]: normalized });
 
     if (normalized) {
-      await activateRuntimeSideEffects();
+      await activateRuntimeSideEffects(true);
     } else {
       await clearRuntimeSideEffects();
     }
 
     return getExtensionState();
+  });
+}
+
+async function exportSettingsBackup(popupTheme = null) {
+  await extensionTransitionQueue;
+  return {
+    format: SETTINGS_BACKUP_FORMAT,
+    version: 1,
+    extensionVersion: chrome.runtime.getManifest().version,
+    exportedAt: new Date().toISOString(),
+    popupTheme,
+    settings: await chrome.storage.local.get(SETTINGS_BACKUP_KEYS)
+  };
+}
+
+function importSettingsBackup(backup) {
+  if (!backup || backup.format !== SETTINGS_BACKUP_FORMAT || backup.version !== 1
+      || !backup.settings || typeof backup.settings !== 'object' || Array.isArray(backup.settings)) {
+    throw new Error(chrome.i18n.getMessage('settingsBackupInvalid'));
+  }
+  const popupTheme = backup.popupTheme ?? null;
+  if (![null, 'light', 'dark'].includes(popupTheme)) {
+    throw new Error(chrome.i18n.getMessage('settingsBackupInvalid'));
+  }
+  const data = backup.settings;
+  const settings = {
+    [EXTENSION_ENABLED_KEY]: data[EXTENSION_ENABLED_KEY] !== false,
+    [PROXY_STORAGE_KEY]: normalizeProxyConfig(data[PROXY_STORAGE_KEY] || DEFAULT_PROXY_CONFIG),
+    [LANGUAGE_STORAGE_KEY]: normalizeLanguageConfig(data[LANGUAGE_STORAGE_KEY] || DEFAULT_LANGUAGE_CONFIG),
+    [WEBRTC_STORAGE_KEY]: normalizeWebRtcConfig(data[WEBRTC_STORAGE_KEY] || DEFAULT_WEBRTC_CONFIG),
+    [TIMEZONE_STORAGE_KEY]: normalizeTimezoneConfig(data[TIMEZONE_STORAGE_KEY] || DEFAULT_TIMEZONE_CONFIG),
+    [SITE_SCOPE_STORAGE_KEY]: normalizeSiteScopeConfig(data[SITE_SCOPE_STORAGE_KEY] || DEFAULT_SITE_SCOPE_CONFIG)
+  };
+  if (data.lastLocation !== undefined) settings.lastLocation = data.lastLocation;
+  SiteRules.compile(settings[SITE_SCOPE_STORAGE_KEY]);
+
+  return queueExtensionTransition(async () => {
+    await clearRuntimeSideEffects();
+    await chrome.storage.local.set(settings);
+    siteScopeConfigCache = settings[SITE_SCOPE_STORAGE_KEY];
+    if (settings[EXTENSION_ENABLED_KEY]) await activateRuntimeSideEffects(true);
+    return { state: await getExtensionState(), popupTheme };
   });
 }
 
@@ -1360,10 +1397,11 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status !== 'loading' && !changeInfo.url) return;
 
   (async () => {
+    await extensionTransitionQueue;
     if (!(await getExtensionEnabled())) return;
     const targetUrl = changeInfo.url || tab.pendingUrl || tab.url;
     await reconcileTabEnvironment(tabId, targetUrl, {
-      reloadOnAttach: true,
+      reloadOnAttach: false,
       reloadOnDetach: true,
       deferReloadOnDetach: Boolean(changeInfo.url)
     });
@@ -1374,11 +1412,12 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   (async () => {
+    await extensionTransitionQueue;
     if (!(await getExtensionEnabled())) return;
     const tab = await chrome.tabs.get(tabId);
     const targetUrl = tab.pendingUrl || tab.url;
     await reconcileTabEnvironment(tabId, targetUrl, {
-      reloadOnAttach: true,
+      reloadOnAttach: false,
       reloadOnDetach: true
     });
   })().catch(error => {
@@ -1416,7 +1455,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
       }
 
       const profile = await getEnvironmentProfile();
-      const identity = await readNativeIdentity(tabId, { tabId });
+      const identity = await readNativeIdentity(tabId);
       const failures = await configureDebuggerSession(childSession, profile, identity, { resume: true });
       if (failures.length) {
         console.warn(
@@ -1471,6 +1510,21 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'exportSettingsBackup') {
+    exportSettingsBackup(request.popupTheme)
+      .then(backup => sendResponse({ status: 'ok', backup }))
+      .catch(error => sendResponse({ status: 'error', message: error.message }));
+    return true;
+  }
+
+  if (request.action === 'importSettingsBackup') {
+    (async () => {
+      const result = await importSettingsBackup(request.backup);
+      sendResponse({ status: 'ok', ...result });
+    })().catch(error => sendResponse({ status: 'error', message: error.message }));
+    return true;
+  }
+
   if (request.action === "manualUpdate") {
     (async () => {
       const geo = await updateGeolocation(true);

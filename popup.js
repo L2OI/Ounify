@@ -42,6 +42,10 @@ const webRtcStrictBtn = document.getElementById('webrtc-strict-btn');
 const webRtcCompatibleBtn = document.getElementById('webrtc-compatible-btn');
 const webRtcOffBtn = document.getElementById('webrtc-off-btn');
 const webRtcStatusEl = document.getElementById('webrtc-status');
+const exportSettingsBtn = document.getElementById('export-settings-btn');
+const importSettingsBtn = document.getElementById('import-settings-btn');
+const settingsBackupFileEl = document.getElementById('settings-backup-file');
+const settingsBackupStatusEl = document.getElementById('settings-backup-status');
 
 function t(key, fallback = key) {
   if (typeof chrome !== 'undefined' && chrome.i18n && chrome.i18n.getMessage) {
@@ -809,14 +813,70 @@ saveTimezoneBtn.addEventListener('click', async () => {
   }
 });
 
-document.addEventListener('DOMContentLoaded', async () => {
-  localizePopup();
+function setSettingsBackupBusy(busy) {
+  exportSettingsBtn.disabled = busy;
+  importSettingsBtn.disabled = busy;
+}
+
+function setSettingsBackupStatus(text, isError = false) {
+  settingsBackupStatusEl.textContent = text;
+  settingsBackupStatusEl.style.fontWeight = isError ? '700' : '300';
+}
+
+async function loadPopupConfiguration() {
   await loadExtensionState();
   displayLocation();
-  loadProxyConfig();
-  loadWebRtcConfig();
-  loadLanguageConfig();
-  loadTimezoneConfig();
-  loadSiteScopeConfig();
-  loadEnvironmentStatus();
+  await Promise.all([
+    loadProxyConfig(), loadWebRtcConfig(), loadLanguageConfig(),
+    loadTimezoneConfig(), loadSiteScopeConfig(), loadEnvironmentStatus()
+  ]);
+}
+
+exportSettingsBtn.addEventListener('click', async () => {
+  setSettingsBackupBusy(true);
+  setSettingsBackupStatus(t('settingsBackupExporting', '正在导出配置...'));
+  try {
+    const response = await sendRuntimeMessage({
+      action: 'exportSettingsBackup', popupTheme: PopupTheme.get()
+    });
+    const blob = new Blob([JSON.stringify(response.backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Ounify-settings-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    setSettingsBackupStatus(t('settingsBackupExported', '配置文件已导出。'));
+  } catch (error) {
+    setSettingsBackupStatus(t('settingsBackupExportFailed', '导出失败') + ': ' + error.message, true);
+  } finally {
+    setSettingsBackupBusy(false);
+  }
+});
+
+importSettingsBtn.addEventListener('click', () => settingsBackupFileEl.click());
+settingsBackupFileEl.addEventListener('change', async () => {
+  const file = settingsBackupFileEl.files[0];
+  if (!file) return;
+  setSettingsBackupBusy(true);
+  setSettingsBackupStatus(t('settingsBackupImporting', '正在导入配置...'));
+  try {
+    const backup = JSON.parse(await file.text());
+    const response = await sendRuntimeMessage({ action: 'importSettingsBackup', backup });
+    PopupTheme.set(response.popupTheme);
+    await loadPopupConfiguration();
+    setSettingsBackupStatus(t('settingsBackupImported', '配置已导入并生效。'));
+  } catch (error) {
+    setSettingsBackupStatus(t('settingsBackupImportFailed', '导入失败') + ': ' + error.message, true);
+  } finally {
+    settingsBackupFileEl.value = '';
+    setSettingsBackupBusy(false);
+  }
+});
+
+document.addEventListener('DOMContentLoaded', async () => {
+  localizePopup();
+  await loadPopupConfiguration();
 });

@@ -2,6 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
+  <title>Ounify</title>
   <script src="theme.js"></script>
   <style>
     :root {
@@ -269,7 +270,8 @@
     #proxy-status,
     #webrtc-status,
     #timezone-status,
-    #language-status {
+    #language-status,
+    #settings-backup-status {
       margin-top: 14px;
       padding: 11px 0 0;
       color: var(--muted);
@@ -301,7 +303,8 @@
       border-color: var(--ink);
     }
 
-    #site-rule-status:empty { display: none; }
+    #site-rule-status:empty,
+    #settings-backup-status:empty { display: none; }
     #site-rule-panel { margin-top: 18px; }
     #site-rule-panel summary { cursor: pointer; font-size: 13px; }
     #site-rule-panel label { display: block; margin-top: 14px; font-size: 12px; color: var(--muted); }
@@ -469,7 +472,7 @@
 </head>
 <body>
   <header class="masthead">
-    <div class="brand" data-i18n="brandTitle">IP定位</div>
+    <div class="brand" data-i18n="brandTitle">Ounify</div>
     <button id="theme-toggle" type="button" aria-label="暗色模式" aria-pressed="false" title="切换至暗色模式"></button>
   </header>
 
@@ -606,6 +609,17 @@
     </div>
     <button id="save-timezone-btn" data-i18n="saveTimezoneButton">保存时区</button>
     <div id="timezone-status" data-i18n="timezoneLoading">时区状态加载中...</div>
+  </div>
+
+  <div class="section" aria-labelledby="settings-backup-title">
+    <div class="section-title" id="settings-backup-title" data-i18n="settingsBackupTitle">配置备份</div>
+    <div class="section-note" data-i18n="settingsBackupHint">导出配置可迁移到新版；导入会替换当前设置。</div>
+    <div class="proxy-actions">
+      <button id="export-settings-btn" class="proxy-option" data-i18n="settingsBackupExportButton">导出配置</button>
+      <button id="import-settings-btn" class="proxy-option" data-i18n="settingsBackupImportButton">导入配置</button>
+    </div>
+    <input id="settings-backup-file" type="file" accept=".json,application/json" hidden>
+    <div id="settings-backup-status" role="status"></div>
   </div>
 
   <div id="info-grid">
