@@ -31,17 +31,29 @@ async function currentRoute(config) {
   return JSON.stringify([proxy.scheme, host, proxy.port, selection?.node || '']);
 }
 
+function exitLocale(data) {
+  const region = (data.country_code || data.country?.code || data.country || '').toString().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(region)) return null;
+  const language = typeof data.languages === 'string' ? data.languages.split(',')[0].trim() : '';
+  try {
+    const likely = new Intl.Locale(language || `und-${region}`, { region }).maximize();
+    return `${likely.language}-${region}`;
+  } catch {
+    return null;
+  }
+}
+
 function parseExit(data) {
   if (typeof data?.ip !== 'string' || !data.ip || data.success === false || data.error) return null;
   const ip = data.ip.includes(':') ? new URL(`http://[${data.ip}]/`).hostname.slice(1, -1) : data.ip;
-  if (data.country?.code === 'CN') return { ip, latitude: 0, longitude: 0, country: '中国 (隐私保护)' };
+  if (data.country?.code === 'CN') return { ip, latitude: 0, longitude: 0, country: '中国 (隐私保护)', locale: 'zh-CN' };
   const source = data.location || data;
   const coordinates = data.loc ? data.loc.split(',') : [source.latitude, source.longitude];
   if (coordinates.length !== 2 || coordinates.some(value => value == null || value === '')) return null;
   const [latitude, longitude] = coordinates.map(Number);
   if (![latitude, longitude].every(Number.isFinite)) return null;
   return {
-    ip, latitude, longitude,
+    ip, latitude, longitude, locale: exitLocale(data),
     country: data.country?.name || data.country || data.country_name || data.country_code || 'N/A',
     timezone: data.timezone?.id || data.timezone || null,
     timezoneOffset: data.timezone?.offset == null ? null : -Number(data.timezone.offset) / 60
@@ -78,6 +90,7 @@ async function syncProxyLocation() {
     await chrome.storage.local.set({
       lastLocation: location, locationByIp: { ...locationByIp, [exit.ip]: location }, lastGeoError: ''
     });
+    await syncLanguageHeaderRulesFromStorage();
     await refreshDebuggerEnvironment();
     return;
   }

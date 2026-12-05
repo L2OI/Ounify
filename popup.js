@@ -81,6 +81,7 @@ const DEFAULT_PROXY_CONFIG = {
 };
 const DEFAULT_LANGUAGE_CONFIG = {
   enabled: true,
+  mode: 'auto',
   language: 'en-US',
   languages: ['en-US', 'en'],
   acceptLanguage: 'en-US,en;q=0.9'
@@ -416,7 +417,8 @@ function parseLanguagePreset(value) {
   const [language, languages, acceptLanguage] = String(value || '').split('|');
   return {
     enabled: languageEnabledEl.checked,
-    language: language || DEFAULT_LANGUAGE_CONFIG.language,
+    mode: value === 'auto' ? 'auto' : 'manual',
+    language: value === 'auto' ? DEFAULT_LANGUAGE_CONFIG.language : language,
     languages: languages ? languages.split(',').map(item => item.trim()).filter(Boolean) : DEFAULT_LANGUAGE_CONFIG.languages,
     acceptLanguage: acceptLanguage || DEFAULT_LANGUAGE_CONFIG.acceptLanguage
   };
@@ -434,7 +436,7 @@ function presetValueForConfig(config) {
 function renderLanguageConfig(config) {
   const normalized = { ...DEFAULT_LANGUAGE_CONFIG, ...(config || {}) };
   languageEnabledEl.checked = normalized.enabled !== false;
-  languagePresetEl.value = presetValueForConfig(normalized);
+  languagePresetEl.value = normalized.mode === 'auto' ? 'auto' : presetValueForConfig(normalized);
   setLanguageStatus(
     normalized.enabled !== false
       ? `${t('languageEnabledPrefix', '已启用')}: ${normalized.language} / ${normalized.acceptLanguage}`
@@ -740,6 +742,7 @@ webRtcOffBtn.addEventListener('click', async () => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes.lastLocation) return;
   updateUI(changes.lastLocation.newValue);
+  loadLanguageConfig();
   loadTimezoneConfig();
   loadEnvironmentStatus();
 });

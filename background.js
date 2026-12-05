@@ -45,6 +45,7 @@ const DEFAULT_PROXY_CONFIG = {
 };
 const DEFAULT_LANGUAGE_CONFIG = {
   enabled: true,
+  mode: 'auto',
   language: 'en-US',
   languages: ['en-US', 'en'],
   acceptLanguage: 'en-US,en;q=0.9'
@@ -164,10 +165,21 @@ function normalizeLanguageConfig(config = {}) {
 
   return {
     enabled: config.enabled !== false,
+    mode: config.mode === 'auto' ? 'auto' : 'manual',
     language,
     languages,
     acceptLanguage
   };
+}
+
+function resolveLanguage(config, location) {
+  const normalized = normalizeLanguageConfig(config || DEFAULT_LANGUAGE_CONFIG);
+  if (normalized.mode !== 'auto' || !location?.locale) return normalized;
+  const locale = new Intl.Locale(location.locale);
+  return normalizeLanguageConfig({
+    enabled: normalized.enabled, mode: 'auto', language: locale.baseName,
+    languages: [...new Set([locale.baseName, locale.language, 'en'])]
+  });
 }
 
 function normalizeTimezoneConfig(config = {}) {
@@ -295,7 +307,7 @@ async function getEnvironmentProfile() {
     LANGUAGE_STORAGE_KEY,
     TIMEZONE_STORAGE_KEY
   ]);
-  const languageConfig = normalizeLanguageConfig(data[LANGUAGE_STORAGE_KEY] || DEFAULT_LANGUAGE_CONFIG);
+  const languageConfig = resolveLanguage(data[LANGUAGE_STORAGE_KEY], data.lastLocation);
   const timezoneState = resolveTimezone(data.lastLocation, data[TIMEZONE_STORAGE_KEY] || DEFAULT_TIMEZONE_CONFIG);
   const nativeLanguages = Array.isArray(navigator.languages) && navigator.languages.length
     ? [...navigator.languages]
@@ -998,8 +1010,8 @@ async function syncProxySettingsFromStorage() {
 }
 
 async function getLanguageConfig() {
-  const data = await chrome.storage.local.get(LANGUAGE_STORAGE_KEY);
-  return normalizeLanguageConfig(data[LANGUAGE_STORAGE_KEY] || DEFAULT_LANGUAGE_CONFIG);
+  const data = await chrome.storage.local.get([LANGUAGE_STORAGE_KEY, 'lastLocation']);
+  return resolveLanguage(data[LANGUAGE_STORAGE_KEY], data.lastLocation);
 }
 
 async function syncLanguageHeaderRulesFromStorage(siteScopeConfig = null) {
@@ -1020,7 +1032,7 @@ async function saveAndApplyLanguageConfig(config) {
   refreshDebuggerEnvironment({ reload: true }).catch(error => {
     console.warn('Deferred language environment refresh failed:', error.message);
   });
-  return normalized;
+  return getLanguageConfig();
 }
 
 async function syncLanguageSettingsFromStorage() {
