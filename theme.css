@@ -1,0 +1,129 @@
+:root {
+  color-scheme: light;
+  --paper: rgb(255, 255, 255);
+  --ink: rgb(10, 10, 10);
+  --subtle: var(--ink);
+  --muted: var(--ink);
+  --line: rgba(10, 10, 10, .16);
+  --line-strong: rgba(10, 10, 10, .28);
+  --field: var(--paper);
+  --white: var(--paper);
+  --danger: var(--ink);
+  --section-hover: var(--paper);
+  --active-hover: var(--ink);
+  --shadow: none;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: rgb(10, 10, 10);
+  --ink: rgb(250, 250, 250);
+  --line: rgba(250, 250, 250, .16);
+  --line-strong: rgba(250, 250, 250, .28);
+}
+
+html { background: var(--paper); }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-weight: 400;
+  line-height: 1.48;
+  letter-spacing: .015em;
+  text-rendering: geometricPrecision;
+}
+
+.masthead {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 18px;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.brand {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .015em;
+}
+
+#theme-toggle {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: none;
+  transition: none;
+}
+
+#theme-toggle:hover,
+#theme-toggle:active {
+  background: var(--ink);
+  opacity: 1;
+}
+
+#theme-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+
+button {
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--white);
+  background: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  line-height: 1.35;
+  transition: color .2s ease, background-color .2s ease, border-color .2s ease, opacity .2s ease;
+}
+
+button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--white);
+  border-color: var(--ink);
+}
+
+button:active:not(:disabled) {
+  opacity: .7;
+}
+
+button:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  color: var(--muted);
+  background: var(--field);
+  border-color: var(--line);
+  opacity: .8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

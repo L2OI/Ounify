@@ -4,22 +4,71 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ounify</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="theme.css">
   <style>
-    :root { color-scheme: light dark; font: 16px/1.6 system-ui, sans-serif; }
-    body { max-width: 39rem; margin: 10vh auto; padding: 0 1.5rem; }
-    h1 { font-size: 1.6rem; margin: 0; }
-    #folders { list-style: none; padding: 0; }
-    #folders li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid #8886; }
-    button { font: inherit; padding: .35rem .85rem; cursor: pointer; }
-    #status { min-height: 1.6em; }
+    body {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: clamp(24px, 7vh, 72px) clamp(20px, 5vw, 40px) 40px;
+    }
+    .masthead { align-items: center; margin-bottom: clamp(28px, 5vw, 48px); }
+    h1 {
+      margin: 0 0 20px;
+      font-size: clamp(25px, 4vw, 32px);
+      line-height: 1.2;
+      letter-spacing: .01em;
+    }
+    .folder-panel {
+      padding: clamp(18px, 4vw, 28px);
+      border: 1px solid var(--line-strong);
+      border-radius: 2px;
+    }
+    .hint { max-width: 56ch; margin: 0 0 20px; font-size: 14px; line-height: 1.75; }
+    #choose { width: auto; }
+    #folders { list-style: none; margin: 20px 0 0; padding: 0; }
+    #folders:empty, #status:empty { display: none; }
+    #folders li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+    #folders li + li { margin-top: 16px; }
+    .folder-name { display: block; margin-top: 3px; font-size: 13px; overflow-wrap: anywhere; }
+    .folder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .folder-actions button {
+      width: auto;
+      min-height: 32px;
+      padding: 6px 10px;
+      color: var(--ink);
+      background: var(--paper);
+      border-color: var(--line-strong);
+      font-size: 12px;
+    }
+    .folder-actions button:hover { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+    #status { margin: 16px 0 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--ink); font-size: 13px; }
+    @media (max-width: 420px) {
+      #folders li { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <h1 data-i18n="nodeFolders">代理节点同步</h1>
-  <p data-i18n="nodeFolderHint">选择 v2rayN 的 guiConfigs 文件夹，或 Clash Verge Rev 中含 profiles.yaml 的配置文件夹。Ounify 只读取配置，不会写入。</p>
-  <button id="choose" data-i18n="nodeFolderChoose">选择配置文件夹</button>
-  <ul id="folders"></ul>
-  <p id="status" role="status" aria-live="polite"></p>
+  <header class="masthead">
+    <div class="brand" data-i18n="brandTitle">Ounify</div>
+    <button id="theme-toggle" type="button" aria-label="暗色模式" aria-pressed="false"></button>
+  </header>
+  <main>
+    <h1 data-i18n="nodeFolders">代理节点同步</h1>
+    <div class="folder-panel">
+      <p class="hint" data-i18n="nodeFolderHint">选择 v2rayN 的 guiConfigs 文件夹，或 Clash Verge Rev 中含 profiles.yaml 的配置文件夹。Ounify 只读取配置，不会写入。</p>
+      <button id="choose" data-i18n="nodeFolderChoose">选择配置文件夹</button>
+      <ul id="folders"></ul>
+      <p id="status" role="status" aria-live="polite"></p>
+    </div>
+  </main>
   <script type="module" src="proxy-folder-settings.js"></script>
 </body>
 </html>

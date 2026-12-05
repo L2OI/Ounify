@@ -28,13 +28,22 @@ async function render() {
   list.replaceChildren();
   for (const { client, handle } of await listFolders()) {
     const row = document.createElement('li');
-    row.textContent = `${client} · ${handle.name}`;
+    const details = document.createElement('div');
+    const clientName = document.createElement('strong');
+    clientName.textContent = client;
+    const folderName = document.createElement('span');
+    folderName.className = 'folder-name';
+    folderName.textContent = handle.name;
+    const actions = document.createElement('div');
+    actions.className = 'folder-actions';
+    details.append(clientName, folderName);
+    row.append(details, actions);
     if (await handle.queryPermission({ mode: 'read' }) !== 'granted') {
-      row.append(action('nodeFolderGrant', async () => {
+      actions.append(action('nodeFolderGrant', async () => {
         if (await handle.requestPermission({ mode: 'read' }) === 'granted') await apply();
       }));
     }
-    row.append(action('nodeFolderForget', async () => { await removeFolder(client); await apply(); }));
+    actions.append(action('nodeFolderForget', async () => { await removeFolder(client); await apply(); }));
     list.append(row);
   }
 }

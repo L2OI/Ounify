@@ -40,6 +40,11 @@
   };
 
   applyTheme();
+  window.addEventListener('storage', event => {
+    if (event.key !== storageKey) return;
+    preference = event.newValue === 'light' || event.newValue === 'dark' ? event.newValue : null;
+    applyTheme();
+  });
   systemTheme.addEventListener('change', () => {
     if (!preference) applyTheme();
   });
