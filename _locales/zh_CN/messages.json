@@ -11,6 +11,30 @@
   "brandNote": {
     "message": "本地代理"
   },
+  "nodeFolders": {
+    "message": "代理节点同步"
+  },
+  "nodeFolderHint": {
+    "message": "选择 v2rayN 的 guiConfigs 文件夹，或 Clash Verge Rev 中含 profiles.yaml 的配置文件夹。Ounify 只读取配置，不会写入。"
+  },
+  "nodeFolderChoose": {
+    "message": "选择配置文件夹"
+  },
+  "nodeFolderForget": {
+    "message": "取消关联"
+  },
+  "nodeFolderGrant": {
+    "message": "允许读取"
+  },
+  "nodeFolderAccess": {
+    "message": "请检查以下客户端的目录权限或配置："
+  },
+  "nodeFolderInvalid": {
+    "message": "所选文件夹里没有 guiNConfig.json 或 profiles.yaml。"
+  },
+  "nodeFolderUnsupported": {
+    "message": "请使用支持文件变更通知的桌面 Chromium 133 或更高版本。"
+  },
   "proxySectionTitle": {
     "message": "代理配置"
   },

@@ -1,11 +1,10 @@
-// An exit is checked once per change of proxy endpoint or native node selection.
+// An exit is checked once per change of proxy endpoint or selected node.
 // Worker restarts, popup reads and repeated notifications use the persisted route.
 const GEO_API_URLS = ['https://ipwho.is/', 'https://ipapi.co/json/', 'https://ipinfo.io/json'];
 const LOCATION_BACKUP_KEYS = ['locationByIp', 'proxyLocationRoute'];
-let nodeMonitorPort = null;
 let localSelections = [];
-let nodeMonitorReady = false;
-let firstSelection = null;
+let nodesReadable = true;
+const observerUrl = chrome.runtime.getURL('proxy-observer.html');
 
 async function currentRoute(config) {
   let proxy = config;
@@ -20,7 +19,7 @@ async function currentRoute(config) {
       proxy = rules.singleProxy || rules.proxyForHttps || rules.fallbackProxy;
       if (!proxy) return 'direct';
     } else {
-      // Native selections include the active Windows system proxy / TUN client.
+      // In system mode the extension follows the configured client's proxy or TUN selection.
       const system = localSelections.find(item => item.system);
       return system ? JSON.stringify(['system', system.node]) : 'system';
     }
@@ -61,7 +60,7 @@ function parseExit(data) {
 }
 
 async function syncProxyLocation() {
-  if (!nodeMonitorReady || !await getExtensionEnabled()) return;
+  if (!nodesReadable || !await getExtensionEnabled()) return;
   const route = await currentRoute(await getProxyConfig());
   const { proxyLocationRoute, lastLocation, locationByIp = {} } = await chrome.storage.local.get([
     ...LOCATION_BACKUP_KEYS, 'lastLocation'
@@ -97,48 +96,33 @@ async function syncProxyLocation() {
   await chrome.storage.local.set({ lastGeoError: errors.join(' | ') });
 }
 
-function disconnectNodeMonitor() {
-  const port = nodeMonitorPort;
-  nodeMonitorPort = null;
-  firstSelection = null;
-  nodeMonitorReady = false;
-  localSelections = [];
-  if (port) port.disconnect();
+async function observerOpen() {
+  if (!chrome.runtime.getContexts) return false;
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [observerUrl] });
+  return contexts.length > 0;
 }
 
-function connectNodeMonitor() {
-  if (nodeMonitorPort) return firstSelection;
-  nodeMonitorReady = false;
-  const port = chrome.runtime.connectNative('org.ounify.proxy_monitor');
-  nodeMonitorPort = port;
-  let finishSnapshot;
-  firstSelection = new Promise(resolve => { finishSnapshot = resolve; });
-  port.onMessage.addListener(message => {
-    if (!Array.isArray(message.selections) || port !== nodeMonitorPort) return;
-    localSelections = message.selections;
-    if (!nodeMonitorReady) {
-      nodeMonitorReady = true;
-      finishSnapshot();
-    } else {
-      queueExtensionTransition(syncProxyLocation).catch(console.warn);
-    }
-  });
-  port.onDisconnect.addListener(() => {
-    const error = chrome.runtime.lastError?.message;
-    if (port !== nodeMonitorPort) return;
-    nodeMonitorPort = null;
-    if (nodeMonitorReady) {
-      nodeMonitorReady = false;
-      queueExtensionTransition(async () => {
-        if (!await getExtensionEnabled()) return;
-        await connectNodeMonitor();
-        await syncProxyLocation();
-      }).catch(console.warn);
-    } else {
-      if (error) console.warn('Ounify node monitor:', error);
-      nodeMonitorReady = true;
-      finishSnapshot();
-    }
-  });
-  return firstSelection;
+async function stopFolderObserver() {
+  localSelections = [];
+  nodesReadable = true;
+  if (await observerOpen()) await chrome.offscreen.closeDocument();
+}
+
+async function startFolderObserver(reload = false) {
+  const { proxyFoldersConfigured } = await chrome.storage.local.get('proxyFoldersConfigured');
+  if (!proxyFoldersConfigured) {
+    await stopFolderObserver();
+    return [];
+  }
+  if (!await observerOpen()) {
+    await chrome.offscreen.createDocument({
+      url: 'proxy-observer.html', reasons: ['BLOBS'],
+      justification: 'Read File objects from the authorized proxy config folders when their contents change.'
+    });
+  }
+  const state = await chrome.runtime.sendMessage({ action: 'observeProxyFolders', reload });
+  if (state.error) throw new Error(state.error);
+  localSelections = state.selections;
+  nodesReadable = state.warnings.length === 0 || localSelections.length > 0;
+  return state.warnings;
 }

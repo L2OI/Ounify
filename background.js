@@ -1171,7 +1171,7 @@ async function syncTimezoneSettingsFromStorage() {
 }
 
 async function clearRuntimeSideEffects() {
-  disconnectNodeMonitor();
+  await stopFolderObserver();
   await unregisterSpoofContentScripts();
   pendingNativeReloadTabs.clear();
   await detachAllDebuggerTabs();
@@ -1186,7 +1186,7 @@ async function activateRuntimeSideEffects(reloadTabs = false) {
   await syncLanguageSettingsFromStorage();
   await syncTimezoneSettingsFromStorage();
   await applyWebRtcSettings();
-  await connectNodeMonitor();
+  await startFolderObserver();
   await syncProxyLocation();
   await attachEligibleTabs(reloadTabs);
 }
@@ -1394,6 +1394,26 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'reloadProxyFolders') {
+    queueExtensionTransition(async () => {
+      if (!await getExtensionEnabled()) return [];
+      const warnings = await startFolderObserver(true);
+      await syncProxyLocation();
+      return warnings;
+    }).then(warnings => sendResponse({ warnings }), error => sendResponse({ error: error.message }));
+    return true;
+  }
+
+  if (request.action === 'proxyNodesChanged' && sender.url === observerUrl) {
+    queueExtensionTransition(async () => {
+      if (!await getExtensionEnabled()) return;
+      localSelections = request.selections;
+      nodesReadable = request.warnings.length === 0 || localSelections.length > 0;
+      await syncProxyLocation();
+    }).then(() => sendResponse({ ok: true }), error => sendResponse({ error: error.message }));
+    return true;
+  }
+
   if (request.action === 'exportSettingsBackup') {
     exportSettingsBackup(request.popupTheme)
       .then(backup => sendResponse({ status: 'ok', backup }))

@@ -11,6 +11,30 @@
   "brandNote": {
     "message": "Local Proxy"
   },
+  "nodeFolders": {
+    "message": "Proxy node sync"
+  },
+  "nodeFolderHint": {
+    "message": "Choose the v2rayN guiConfigs folder or the Clash Verge Rev configuration folder containing profiles.yaml. Ounify only reads these files."
+  },
+  "nodeFolderChoose": {
+    "message": "Choose configuration folder"
+  },
+  "nodeFolderForget": {
+    "message": "Forget folder"
+  },
+  "nodeFolderGrant": {
+    "message": "Allow reading"
+  },
+  "nodeFolderAccess": {
+    "message": "Check folder access or configuration for:"
+  },
+  "nodeFolderInvalid": {
+    "message": "This folder does not contain guiNConfig.json or profiles.yaml."
+  },
+  "nodeFolderUnsupported": {
+    "message": "Folder notifications require desktop Chromium 133 or later with FileSystemObserver enabled."
+  },
   "proxySectionTitle": {
     "message": "Proxy"
   },
