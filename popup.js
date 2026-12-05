@@ -3,7 +3,7 @@ const latitudeEl = document.getElementById('latitude');
 const longitudeEl = document.getElementById('longitude');
 const timezoneValueEl = document.getElementById('timezone');
 const updateTimeEl = document.getElementById('updateTime');
-const refreshBtn = document.getElementById('refresh-btn');
+const exitIpEl = document.getElementById('exit-ip');
 const masterEnableBtn = document.getElementById('master-enable-btn');
 const masterDisableBtn = document.getElementById('master-disable-btn');
 const masterStatusEl = document.getElementById('master-status');
@@ -128,12 +128,13 @@ function sendRuntimeMessage(message) {
 
 function updateUI(locationData) {
   if (!locationData) {
-    [countryEl, latitudeEl, longitudeEl, timezoneValueEl, updateTimeEl].forEach(el => el.textContent = t('noData', '暂无数据'));
+    [exitIpEl, countryEl, latitudeEl, longitudeEl, timezoneValueEl, updateTimeEl].forEach(el => el.textContent = t('noData', '暂无数据'));
     return;
   }
+  exitIpEl.textContent = locationData.ip || t('notAvailable', 'N/A');
   countryEl.textContent = locationData.country || t('notAvailable', 'N/A');
-  latitudeEl.textContent = locationData.latitude || t('notAvailable', 'N/A');
-  longitudeEl.textContent = locationData.longitude || t('notAvailable', 'N/A');
+  latitudeEl.textContent = locationData.latitude ?? t('notAvailable', 'N/A');
+  longitudeEl.textContent = locationData.longitude ?? t('notAvailable', 'N/A');
   timezoneValueEl.textContent = locationData.timezone || t('notAvailable', 'N/A');
   updateTimeEl.textContent = locationData.updateTime || t('notAvailable', 'N/A');
 
@@ -215,8 +216,7 @@ function setFeatureControlsEnabled(enabled) {
     siteScopeCustomBtn,
     siteScopeDomainsEl,
     saveSiteScopeBtn,
-    reattachEnvironmentBtn,
-    refreshBtn
+    reattachEnvironmentBtn
   ].forEach((control) => {
     control.disabled = !enabled;
   });
@@ -737,17 +737,11 @@ webRtcOffBtn.addEventListener('click', async () => {
   }
 });
 
-refreshBtn.addEventListener('click', () => {
-  refreshBtn.disabled = true;
-  refreshBtn.textContent = t('refreshingButton', '刷新中...');
-
-  chrome.runtime.sendMessage({ action: "manualUpdate" }, (response) => {
-    if (response && response.status === "ok") {
-      setTimeout(displayLocation, 500); 
-    }
-    refreshBtn.disabled = false;
-    refreshBtn.textContent = t('refreshButton', '立即刷新');
-  });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.lastLocation) return;
+  updateUI(changes.lastLocation.newValue);
+  loadTimezoneConfig();
+  loadEnvironmentStatus();
 });
 
 saveProxyBtn.addEventListener('click', async () => {

@@ -1,16 +1,5 @@
-importScripts('site-rules.js');
+importScripts('site-rules.js', 'proxy-location.js');
 
-const GEO_API_URLS = [
-  'https://ipwho.is/',
-  'https://ipapi.co/json/',
-  'https://ipinfo.io/json'
-];
-const ALARM_NAME = 'updateGeoAlarm';
-const FALLBACK_LOCATION = {
-  latitude: 0.00,
-  longitude: 0.00,
-  country: '中国 (隐私保护)'
-};
 const PROXY_STORAGE_KEY = 'proxyConfig';
 const LANGUAGE_STORAGE_KEY = 'languageConfig';
 const WEBRTC_STORAGE_KEY = 'webRtcConfig';
@@ -22,7 +11,7 @@ const EXTENSION_ENABLED_KEY = 'extensionEnabled';
 const SETTINGS_BACKUP_FORMAT = 'ip-geolocation-settings';
 const SETTINGS_BACKUP_KEYS = [
   EXTENSION_ENABLED_KEY, PROXY_STORAGE_KEY, LANGUAGE_STORAGE_KEY,
-  WEBRTC_STORAGE_KEY, TIMEZONE_STORAGE_KEY, SITE_SCOPE_STORAGE_KEY, 'lastLocation'
+  WEBRTC_STORAGE_KEY, TIMEZONE_STORAGE_KEY, SITE_SCOPE_STORAGE_KEY, 'lastLocation', ...LOCATION_BACKUP_KEYS
 ];
 const LANGUAGE_RULE_ID = 1001;
 const LANGUAGE_SESSION_RULE_ID = 1002;
@@ -762,6 +751,14 @@ async function refreshDebuggerEnvironment(options = {}) {
     }
   }
 
+  for (const [targetId, tabId] of directlyAttachedWorkerTargets) {
+    try {
+      const identity = await readNativeIdentity(tabId);
+      await configureDebuggerSession({ targetId }, profile, identity, { autoAttach: false });
+    } catch (error) {
+      console.warn('Worker environment refresh failed:', error.message);
+    }
+  }
   return refreshed;
 }
 
@@ -856,73 +853,6 @@ async function applyLanguageHeaderRules(config, extensionEnabled = true, siteSco
     });
   }
   return normalized;
-}
-
-function isEquivalentLocation(current, next) {
-  if (!current || !next) return false;
-
-  const latitude = Number(current.latitude);
-  const longitude = Number(current.longitude);
-  const nextLatitude = Number(next.latitude);
-  const nextLongitude = Number(next.longitude);
-  if (![latitude, longitude, nextLatitude, nextLongitude].every(Number.isFinite)) {
-    return false;
-  }
-
-  // GeoIP providers can move the city-center coordinate by a few hundred
-  // metres between requests. Treat that jitter as the same environment so a
-  // periodic refresh does not interrupt pages that are actively playing media.
-  const coordinateJitter = 0.01;
-  return Math.abs(latitude - nextLatitude) <= coordinateJitter
-    && Math.abs(longitude - nextLongitude) <= coordinateJitter
-    && String(current.country || '') === String(next.country || '')
-    && String(current.timezone || '') === String(next.timezone || '');
-}
-
-function parseGeoApiResponse(data) {
-  if (!data || typeof data !== 'object') return null;
-
-  if (data.success !== false && data.latitude && data.longitude) {
-    const timezoneOffset = data.timezone && Number.isFinite(Number(data.timezone.offset))
-      ? -Number(data.timezone.offset) / 60
-      : null;
-    return {
-      latitude: Number(data.latitude),
-      longitude: Number(data.longitude),
-      country: data.country || data.country_name || data.country_code || 'N/A',
-      timezone: data.timezone && data.timezone.id ? data.timezone.id : data.timezone || null,
-      timezoneOffset
-    };
-  }
-
-  if (data.country && data.country.code === 'CN') {
-    return FALLBACK_LOCATION;
-  }
-
-  if (data.location && data.location.latitude && data.location.longitude) {
-    return {
-      latitude: Number(data.location.latitude),
-      longitude: Number(data.location.longitude),
-      country: data.country && data.country.name ? data.country.name : 'N/A',
-      timezone: data.timezone || null,
-      timezoneOffset: null
-    };
-  }
-
-  if (typeof data.loc === 'string' && data.loc.includes(',')) {
-    const [latitude, longitude] = data.loc.split(',').map(Number);
-    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-      return {
-        latitude,
-        longitude,
-        country: data.country || data.region || data.city || 'N/A',
-        timezone: data.timezone || null,
-        timezoneOffset: null
-      };
-    }
-  }
-
-  return null;
 }
 
 function buildChromeProxyValue(config) {
@@ -1051,16 +981,14 @@ async function getProxyConfig() {
   return normalizeProxyConfig(data[PROXY_STORAGE_KEY] || DEFAULT_PROXY_CONFIG);
 }
 
-async function saveAndApplyProxyConfig(config) {
-  const normalized = normalizeProxyConfig(config);
-  await chrome.storage.local.set({ [PROXY_STORAGE_KEY]: normalized });
-  await applyProxySettings(normalized);
-  if (await getExtensionEnabled()) {
-    updateGeolocation(true).catch(error => {
-      console.warn('Deferred proxy environment refresh failed:', error.message);
-    });
-  }
-  return normalized;
+function saveAndApplyProxyConfig(config) {
+  return queueExtensionTransition(async () => {
+    const normalized = normalizeProxyConfig(config);
+    await chrome.storage.local.set({ [PROXY_STORAGE_KEY]: normalized });
+    await applyProxySettings(normalized);
+    await syncProxyLocation();
+    return normalized;
+  });
 }
 
 async function syncProxySettingsFromStorage() {
@@ -1230,63 +1158,8 @@ async function syncTimezoneSettingsFromStorage() {
   await chrome.storage.local.set({ [TIMEZONE_STORAGE_KEY]: normalized });
 }
 
-async function updateGeolocation(forceUpdate = false) {
-  try {
-    if (!(await getExtensionEnabled())) {
-      return { ok: false, disabled: true, error: 'extension disabled' };
-    }
-
-    const { lastLocation: oldLocation } = await chrome.storage.local.get('lastLocation');
-    let locationToSet;
-    const errors = [];
-
-    for (const apiUrl of GEO_API_URLS) {
-      try {
-        const response = await fetch(apiUrl, { cache: 'no-store' });
-        if (!response.ok) {
-          errors.push(`${apiUrl} HTTP ${response.status}`);
-          continue;
-        }
-        const data = await response.json();
-        locationToSet = parseGeoApiResponse(data);
-        if (locationToSet) break;
-        errors.push(`${apiUrl} no valid location`);
-      } catch (error) {
-        errors.push(`${apiUrl} ${error.message}`);
-      }
-    }
-
-    if (!locationToSet) {
-      const message = `IP定位接口未返回有效经纬度: ${errors.join(' | ')}`;
-      await chrome.storage.local.set({ lastGeoError: message });
-      return { ok: false, error: message };
-    }
-    
-    if (!forceUpdate && isEquivalentLocation(oldLocation, locationToSet)) {
-      return { ok: true, location: oldLocation, unchanged: true };
-    }
-
-    await chrome.storage.local.set({
-      lastLocation: { ...locationToSet, updateTime: new Date().toLocaleString() },
-      lastGeoError: ''
-    });
-    
-    console.log(`位置已更新为: ${locationToSet.country} (${locationToSet.latitude}, ${locationToSet.longitude})`);
-    // A scheduled GeoIP refresh must not hard-reload active pages. Applying
-    // the new CDP profile is enough for future APIs; explicit user actions
-    // (manual refresh, proxy changes, explicit extension activation) retain reload=true.
-    await refreshDebuggerEnvironment({ reload: forceUpdate });
-    return { ok: true, location: locationToSet };
-
-  } catch (error) {
-    console.error("后台更新地理位置失败:", error);
-    const message = `后台更新地理位置失败: ${error.message}`;
-    await chrome.storage.local.set({ lastGeoError: message });
-    return { ok: false, error: message };
-  }
-}
-
 async function clearRuntimeSideEffects() {
+  disconnectNodeMonitor();
   await unregisterSpoofContentScripts();
   pendingNativeReloadTabs.clear();
   await detachAllDebuggerTabs();
@@ -1301,8 +1174,8 @@ async function activateRuntimeSideEffects(reloadTabs = false) {
   await syncLanguageSettingsFromStorage();
   await syncTimezoneSettingsFromStorage();
   await applyWebRtcSettings();
-  // Automatic initialization must not restart pages that are already loading.
-  await updateGeolocation(reloadTabs);
+  await connectNodeMonitor();
+  await syncProxyLocation();
   await attachEligibleTabs(reloadTabs);
 }
 
@@ -1358,6 +1231,8 @@ function importSettingsBackup(backup) {
     [SITE_SCOPE_STORAGE_KEY]: normalizeSiteScopeConfig(data[SITE_SCOPE_STORAGE_KEY] || DEFAULT_SITE_SCOPE_CONFIG)
   };
   if (data.lastLocation !== undefined) settings.lastLocation = data.lastLocation;
+  settings.locationByIp = data.locationByIp || {};
+  settings.proxyLocationRoute = data.proxyLocationRoute || null;
   SiteRules.compile(settings[SITE_SCOPE_STORAGE_KEY]);
 
   return queueExtensionTransition(async () => {
@@ -1499,9 +1374,6 @@ chrome.debugger.onDetach.addListener((source, reason) => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM_NAME) {
-    updateGeolocation();
-  }
   if (alarm.name === RULE_SUBSCRIPTION_ALARM) {
     getExtensionEnabled().then(enabled => enabled && refreshRuleSubscriptions()).catch(error => {
       console.warn('Rule subscription update failed:', error.message);
@@ -1522,14 +1394,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       const result = await importSettingsBackup(request.backup);
       sendResponse({ status: 'ok', ...result });
     })().catch(error => sendResponse({ status: 'error', message: error.message }));
-    return true;
-  }
-
-  if (request.action === "manualUpdate") {
-    (async () => {
-      const geo = await updateGeolocation(true);
-      sendResponse({ status: "ok", geo });
-    })();
     return true;
   }
 
@@ -1668,12 +1532,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 });
 
+chrome.proxy.settings.onChange.addListener(() => {
+  queueExtensionTransition(syncProxyLocation).catch(console.warn);
+});
+
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  chrome.alarms.clear('updateGeoAlarm');
   initializeExtension();
 });
-chrome.runtime.onStartup.addListener(() => {
-  chrome.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
-  initializeExtension();
-});
+chrome.runtime.onStartup.addListener(initializeExtension);
 initializeExtension();
