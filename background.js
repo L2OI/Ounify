@@ -1186,8 +1186,7 @@ async function activateRuntimeSideEffects(reloadTabs = false) {
   await syncLanguageSettingsFromStorage();
   await syncTimezoneSettingsFromStorage();
   await applyWebRtcSettings();
-  await startFolderObserver();
-  await syncProxyLocation();
+  await reconcileProxyLocation();
   await attachEligibleTabs(reloadTabs);
 }
 
@@ -1245,6 +1244,8 @@ function importSettingsBackup(backup) {
   if (data.lastLocation !== undefined) settings.lastLocation = data.lastLocation;
   settings.locationByIp = data.locationByIp || {};
   settings.proxyLocationRoute = data.proxyLocationRoute || null;
+  settings.failedProxyLocationRoute = null;
+  settings.lastGeoError = '';
   SiteRules.compile(settings[SITE_SCOPE_STORAGE_KEY]);
 
   return queueExtensionTransition(async () => {
@@ -1394,23 +1395,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.action === 'reloadProxyFolders') {
-    queueExtensionTransition(async () => {
-      if (!await getExtensionEnabled()) return [];
-      const warnings = await startFolderObserver(true);
-      await syncProxyLocation();
-      return warnings;
-    }).then(warnings => sendResponse({ warnings }), error => sendResponse({ error: error.message }));
-    return true;
-  }
-
-  if (request.action === 'proxyNodesChanged' && sender.url === observerUrl) {
-    queueExtensionTransition(async () => {
-      if (!await getExtensionEnabled()) return;
-      localSelections = request.selections;
-      nodesReadable = request.warnings.length === 0 || localSelections.length > 0;
-      await syncProxyLocation();
-    }).then(() => sendResponse({ ok: true }), error => sendResponse({ error: error.message }));
+  if (request.action === 'reloadProxyFolders' || request.action === 'readProxyNode' ||
+      (request.action === 'proxyNodesChanged' && sender.url === observerUrl)) {
+    queueExtensionTransition(() => reconcileProxyLocation(request.action === 'reloadProxyFolders'))
+      .then(warnings => sendResponse({ warnings }), error => sendResponse({ error: error.message }));
     return true;
   }
 

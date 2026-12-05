@@ -141,10 +141,17 @@ function updateUI(locationData) {
 
 }
 
-function displayLocation() {
-  chrome.storage.local.get('lastLocation', ({ lastLocation }) => {
-    updateUI(lastLocation);
-  });
+async function displayLocation() {
+  const { lastLocation, proxyFolderWarnings = [], lastGeoError } = await chrome.storage.local.get([
+    'lastLocation', 'proxyFolderWarnings', 'lastGeoError'
+  ]);
+  updateUI(lastLocation);
+  const folderNotice = document.getElementById('node-folder-notice');
+  folderNotice.hidden = !extensionEnabled || !proxyFolderWarnings.length;
+  folderNotice.textContent = folderNotice.hidden ? '' : `${proxyFolderWarnings.join(', ')}：${t('nodeFolderResume')}`;
+  const notice = document.getElementById('node-sync-notice');
+  notice.hidden = !extensionEnabled || (!proxyFolderWarnings.length && !lastGeoError);
+  notice.textContent = notice.hidden ? '' : t(proxyFolderWarnings.length ? 'nodeLocationUnconfirmed' : 'nodeExitFailed');
 }
 
 function setProxyStatus(text, isError = false) {
@@ -740,8 +747,9 @@ webRtcOffBtn.addEventListener('click', async () => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes.lastLocation) return;
-  updateUI(changes.lastLocation.newValue);
+  if (area !== 'local') return;
+  if (changes.lastLocation || changes.proxyFolderWarnings || changes.lastGeoError || changes.extensionEnabled) displayLocation();
+  if (!changes.lastLocation) return;
   loadLanguageConfig();
   loadTimezoneConfig();
   loadEnvironmentStatus();
@@ -822,7 +830,8 @@ function setSettingsBackupStatus(text, isError = false) {
 
 async function loadPopupConfiguration() {
   await loadExtensionState();
-  displayLocation();
+  await displayLocation();
+  if (extensionEnabled) sendRuntimeMessage({ action: 'readProxyNode' }).catch(console.warn);
   await Promise.all([
     loadProxyConfig(), loadWebRtcConfig(), loadLanguageConfig(),
     loadTimezoneConfig(), loadSiteScopeConfig(), loadEnvironmentStatus()

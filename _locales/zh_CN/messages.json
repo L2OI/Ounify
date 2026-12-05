@@ -29,6 +29,15 @@
   "nodeFolderAccess": {
     "message": "请检查以下客户端的目录权限或配置："
   },
+  "nodeFolderResume": {
+    "message": "请到「代理节点同步」恢复目录读取权限；若只允许本次，请保留设置页。"
+  },
+  "nodeLocationUnconfirmed": {
+    "message": "节点同步已暂停。下方是上次保存的位置，当前出口尚未确认。"
+  },
+  "nodeExitFailed": {
+    "message": "新节点的出口查询未成功。下方是上次保存的位置。"
+  },
   "nodeFolderInvalid": {
     "message": "所选文件夹里没有 guiNConfig.json 或 profiles.yaml。"
   },
@@ -412,5 +421,14 @@
   },
   "settingsBackupInvalid": {
     "message": "请选择 Ounify 导出的有效配置文件。"
+  },
+  "nodeFolderRestoredHint": {
+    "message": "恢复读取后会立即同步。若提示提供「每次访问都允许」，可选它；只有「允许」时，请让此页在后台保持打开。"
+  },
+  "nodeSyncRetry": {
+    "message": "重试同步"
+  },
+  "nodeFolderSessionHint": {
+    "message": "若只授予本次读取权限，请在浏览器里保留这个标签页；切到其他标签页不影响同步。"
   }
 }

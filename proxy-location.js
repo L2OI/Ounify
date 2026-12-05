@@ -3,7 +3,7 @@
 const GEO_API_URLS = ['https://ipwho.is/', 'https://ipapi.co/json/', 'https://ipinfo.io/json'];
 const LOCATION_BACKUP_KEYS = ['locationByIp', 'proxyLocationRoute'];
 let localSelections = [];
-let nodesReadable = true;
+let folderWarnings = [];
 const observerUrl = chrome.runtime.getURL('proxy-observer.html');
 
 async function currentRoute(config) {
@@ -12,7 +12,7 @@ async function currentRoute(config) {
     const { value } = await chrome.proxy.settings.get({});
     if (value.mode === 'direct') {
       const tun = localSelections.find(item => item.tun);
-      return tun ? JSON.stringify(['tun', tun.node]) : 'direct';
+      return tun ? JSON.stringify(['tun', tun.node]) : folderWarnings.length ? null : 'direct';
     }
     if (value.mode === 'fixed_servers') {
       const rules = value.rules;
@@ -21,12 +21,13 @@ async function currentRoute(config) {
     } else {
       // In system mode the extension follows the configured client's proxy or TUN selection.
       const system = localSelections.find(item => item.system);
-      return system ? JSON.stringify(['system', system.node]) : 'system';
+      return system ? JSON.stringify(['system', system.node]) : folderWarnings.length ? null : 'system';
     }
   }
   const host = proxy.host.toLowerCase();
   const local = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host);
   const selection = local && localSelections.find(item => item.ports.includes(proxy.port));
+  if (local && !selection && folderWarnings.length) return null;
   return JSON.stringify([proxy.scheme, host, proxy.port, selection?.node || '']);
 }
 
@@ -59,16 +60,19 @@ function parseExit(data) {
   };
 }
 
-async function syncProxyLocation() {
-  if (!nodesReadable || !await getExtensionEnabled()) return;
+async function syncProxyLocation(retryFailed = false) {
+  if (!await getExtensionEnabled()) return;
   const route = await currentRoute(await getProxyConfig());
-  const { proxyLocationRoute, lastLocation, locationByIp = {} } = await chrome.storage.local.get([
-    ...LOCATION_BACKUP_KEYS, 'lastLocation'
-  ]);
-  if (route === proxyLocationRoute) return;
+  if (!route) return;
+  const { proxyLocationRoute, failedProxyLocationRoute, lastGeoError, lastLocation, locationByIp = {} } =
+    await chrome.storage.local.get([...LOCATION_BACKUP_KEYS, 'failedProxyLocationRoute', 'lastGeoError', 'lastLocation']);
+  if (failedProxyLocationRoute === route && !retryFailed) return;
+  if (route === proxyLocationRoute && lastLocation?.ip &&
+      (!lastGeoError || (failedProxyLocationRoute && failedProxyLocationRoute !== route))) {
+    if (lastGeoError) await chrome.storage.local.set({ lastGeoError: '', failedProxyLocationRoute: null });
+    return;
+  }
 
-  // Remember the attempt even when offline. An idle browser must never retry GeoIP.
-  await chrome.storage.local.set({ proxyLocationRoute: route });
   const errors = [];
   for (const url of GEO_API_URLS) {
     let exit;
@@ -81,19 +85,20 @@ async function syncProxyLocation() {
       errors.push(`${url}: ${error.message}`);
       continue;
     }
+    const confirmed = { proxyLocationRoute: route, failedProxyLocationRoute: null, lastGeoError: '' };
     if (lastLocation?.ip === exit.ip) {
-      await chrome.storage.local.set({ lastGeoError: '' });
+      await chrome.storage.local.set(confirmed);
       return;
     }
     const location = locationByIp[exit.ip] || { ...exit, updateTime: new Date().toLocaleString() };
     await chrome.storage.local.set({
-      lastLocation: location, locationByIp: { ...locationByIp, [exit.ip]: location }, lastGeoError: ''
+      ...confirmed, lastLocation: location, locationByIp: { ...locationByIp, [exit.ip]: location }
     });
     await syncLanguageHeaderRulesFromStorage();
     await refreshDebuggerEnvironment();
     return;
   }
-  await chrome.storage.local.set({ lastGeoError: errors.join(' | ') });
+  await chrome.storage.local.set({ failedProxyLocationRoute: route, lastGeoError: errors.join(' | ') });
 }
 
 async function observerOpen() {
@@ -104,25 +109,29 @@ async function observerOpen() {
 
 async function stopFolderObserver() {
   localSelections = [];
-  nodesReadable = true;
+  folderWarnings = [];
+  await chrome.storage.local.remove('proxyFolderWarnings');
   if (await observerOpen()) await chrome.offscreen.closeDocument();
 }
 
-async function startFolderObserver(reload = false) {
+async function reconcileProxyLocation(retryFailed = false) {
+  if (!await getExtensionEnabled()) return [];
   const { proxyFoldersConfigured } = await chrome.storage.local.get('proxyFoldersConfigured');
   if (!proxyFoldersConfigured) {
     await stopFolderObserver();
-    return [];
+  } else {
+    if (!await observerOpen()) {
+      await chrome.offscreen.createDocument({
+        url: 'proxy-observer.html', reasons: ['BLOBS'],
+        justification: 'Read File objects from the authorized proxy config folders when their contents change.'
+      });
+    }
+    const state = await chrome.runtime.sendMessage({ action: 'observeProxyFolders' });
+    if (state.error) throw new Error(state.error);
+    localSelections = state.selections;
+    folderWarnings = state.warnings;
+    await chrome.storage.local.set({ proxyFolderWarnings: folderWarnings });
   }
-  if (!await observerOpen()) {
-    await chrome.offscreen.createDocument({
-      url: 'proxy-observer.html', reasons: ['BLOBS'],
-      justification: 'Read File objects from the authorized proxy config folders when their contents change.'
-    });
-  }
-  const state = await chrome.runtime.sendMessage({ action: 'observeProxyFolders', reload });
-  if (state.error) throw new Error(state.error);
-  localSelections = state.selections;
-  nodesReadable = state.warnings.length === 0 || localSelections.length > 0;
-  return state.warnings;
+  await syncProxyLocation(retryFailed);
+  return folderWarnings;
 }

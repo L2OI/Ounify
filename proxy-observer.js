@@ -32,20 +32,24 @@ async function readSelection({ client, handle }) {
 }
 
 let observers = [];
-let timers = new Map();
-let active = new Map();
-let warnings = [];
-let reads = Promise.resolve();
-const snapshot = () => ({ selections: [...active.values()].filter(Boolean), warnings });
+let changeTimer;
 
-async function reload() {
-  for (const timer of timers.values()) clearTimeout(timer);
-  timers.clear();
+function notifyOnChange(records, files) {
+  const relevant = records.some(record => record.type === 'unknown' || record.type === 'errored' ||
+    !record.relativePathComponents?.length || files.includes(record.relativePathComponents[0]) ||
+    files.includes(record.relativePathMovedFrom?.[0]));
+  if (!relevant) return;
+  clearTimeout(changeTimer);
+  // A node switch can replace several files and restart the local proxy listener.
+  changeTimer = setTimeout(() => {
+    chrome.runtime.sendMessage({ action: 'proxyNodesChanged' }).catch(console.warn);
+  }, 900);
+}
+
+async function observeFolders() {
   for (const observer of observers) observer.disconnect();
   observers = [];
-  const next = new Map();
-  active = next;
-  warnings = [];
+  const selections = [], warnings = [];
   for (const folder of await listFolders()) {
     const { client, handle } = folder;
     try {
@@ -53,37 +57,25 @@ async function reload() {
         warnings.push(client);
         continue;
       }
-      const names = [clientFiles[client]];
-      if (client === 'Clash Verge Rev') names.push('verge.yaml', 'clash-verge.yaml');
-      const observer = new FileSystemObserver(records => {
-        if (next !== active || !records.some(record => record.type === 'unknown' || record.type === 'errored' ||
-            names.includes(record.relativePathComponents[0]) || names.includes(record.relativePathMovedFrom?.[0]))) return;
-        clearTimeout(timers.get(client));
-        // Coalesce writes while the client restarts its proxy core. No background polling.
-        timers.set(client, setTimeout(() => {
-          reads = reads.then(async () => {
-            const selected = await readSelection(folder);
-            if (active !== next || JSON.stringify(selected) === JSON.stringify(next.get(client))) return;
-            next.set(client, selected);
-            await chrome.runtime.sendMessage({ action: 'proxyNodesChanged', ...snapshot() });
-          }).catch(error => console.warn(client, error.message));
-        }, 900));
-      });
+      const files = [clientFiles[client]];
+      if (client === 'Clash Verge Rev') files.push('verge.yaml', 'clash-verge.yaml');
+      const observer = new FileSystemObserver(records => notifyOnChange(records, files));
       await observer.observe(handle, { recursive: false });
       observers.push(observer);
-      next.set(client, await readSelection(folder));
+      // Watch before reading so a replacement during this snapshot is not lost.
+      const selection = await readSelection(folder);
+      if (selection) selections.push(selection);
+      else warnings.push(client);
     } catch (error) {
       warnings.push(client);
       console.warn(client, error.message);
     }
   }
-  return snapshot();
+  return { selections, warnings };
 }
 
-let ready;
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
   if (request.action !== 'observeProxyFolders') return;
-  if (!ready || request.reload) ready = reload();
-  ready.then(() => respond(snapshot()), error => respond({ error: error.message }));
+  observeFolders().then(respond, error => respond({ error: error.message }));
   return true;
 });

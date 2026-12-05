@@ -25,7 +25,8 @@
       border-radius: 2px;
     }
     .hint { max-width: 56ch; margin: 0 0 20px; font-size: 14px; line-height: 1.75; }
-    #choose { width: auto; }
+    #choose, #retry-sync { width: auto; }
+    #retry-sync { margin-top: 12px; }
     #folders { list-style: none; margin: 20px 0 0; padding: 0; }
     #folders:empty, #status:empty { display: none; }
     #folders li {
@@ -67,6 +68,7 @@
       <button id="choose" data-i18n="nodeFolderChoose">选择配置文件夹</button>
       <ul id="folders"></ul>
       <p id="status" role="status" aria-live="polite"></p>
+      <button id="retry-sync" type="button" data-i18n="nodeSyncRetry" hidden>重试同步</button>
     </div>
   </main>
   <script type="module" src="proxy-folder-settings.js"></script>

@@ -29,6 +29,15 @@
   "nodeFolderAccess": {
     "message": "Check folder access or configuration for:"
   },
+  "nodeFolderResume": {
+    "message": "Open Proxy node sync to restore folder access. With one-time access, keep the settings tab open."
+  },
+  "nodeLocationUnconfirmed": {
+    "message": "Node sync is paused. The location below is the last saved location; the current exit is unconfirmed."
+  },
+  "nodeExitFailed": {
+    "message": "The new exit lookup failed. The location below is the last saved location."
+  },
   "nodeFolderInvalid": {
     "message": "This folder does not contain guiNConfig.json or profiles.yaml."
   },
@@ -412,5 +421,14 @@
   },
   "settingsBackupInvalid": {
     "message": "Choose a valid settings file exported by Ounify."
+  },
+  "nodeFolderRestoredHint": {
+    "message": "Restoring access syncs the current node. Choose Allow on every visit if offered; if only Allow is available, leave this tab open in the background."
+  },
+  "nodeSyncRetry": {
+    "message": "Retry sync"
+  },
+  "nodeFolderSessionHint": {
+    "message": "With one-time folder access, keep this tab open. You can switch to another tab while nodes are syncing."
   }
 }
